@@ -3,366 +3,326 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GALACTIC STRIKE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GALAXY SHOOTER</title>
 <style>
 *{box-sizing:border-box}
 body{
- margin:0;background:#030817;color:white;
+ margin:0;background:#050816;color:white;
  font-family:Arial,sans-serif;text-align:center;
+ overflow:hidden;
 }
-.game{max-width:850px;width:96%;margin:15px auto}
-h1{color:#48ddff;text-shadow:0 0 15px #008cff}
-.hud{
- display:flex;justify-content:space-around;
- background:#14243e;padding:13px;
- border-radius:10px;margin-bottom:10px;
-}
+h1{margin:12px 0;color:#54eaff;text-shadow:0 0 15px #00cfff}
+#info{display:flex;justify-content:center;gap:22px;font-size:17px;margin:8px}
 canvas{
- width:100%;display:block;
- background:#050b20;border:2px solid #267bb9;
- border-radius:10px;touch-action:none;
+ display:block;margin:0 auto;background:#080d24;
+ border:2px solid #29dfff;border-radius:10px;
+ width:min(94vw,800px);height:auto;
+ touch-action:none;
 }
+#controls{margin:10px;display:flex;justify-content:center;gap:12px}
 button{
- background:#164c80;color:white;
- border:1px solid #59bfff;
- padding:12px 20px;margin:7px;
- border-radius:9px;font-size:17px;
- font-weight:bold;cursor:pointer;
+ background:#123b65;color:white;border:1px solid #42dcff;
+ padding:12px 22px;border-radius:9px;font-size:16px;
+ cursor:pointer;
 }
-button:active{background:#268bd2}
-#message{color:#52eaff;font-weight:bold}
-@media(max-width:500px){
- h1{font-size:22px}.hud{font-size:12px}
- button{padding:12px}
-}
+button:hover{background:#17669b}
+#message{font-size:15px;color:#b9eaff;margin:8px}
 </style>
 </head>
 <body>
-<div class="game">
-<h1>🚀 GALACTIC STRIKE</h1>
-
-<div class="hud">
-<span>SCORE: <b id="score">0</b></span>
-<span>HP: <b id="hp">100</b></span>
-<span>STAGE: <b id="stage">1</b></span>
+<h1>GALAXY SHOOTER</h1>
+<div id="info">
+ <span> SCORE: <b id="score">0</b></span>
+ <span> HP: <b id="hp">3</b></span>
+ <span> STAGE: <b id="stage">1</b></span>
 </div>
-
-<canvas id="game" width="800" height="700"></canvas>
-
-<div>
-<button id="start">▶ START</button>
-<button id="pause">Ⅱ PAUSE</button>
+<canvas id="game" width="800" height="600"></canvas>
+<div id="controls">
+ <button id="left">◀</button>
+ <button id="fire">FIRE</button>
+ <button id="right">▶</button>
+ <button id="pause">PAUSE</button>
 </div>
-
-<div>
-<button id="left">◀</button>
-<button id="fire">🔥 FIRE</button>
-<button id="right">▶</button>
-<button id="shield">🛡 SHIELD</button>
-</div>
-
-<p>PC：← → 移動 / SPACE 攻撃 / SHIFT シールド</p>
-<p id="message">STARTを押してゲーム開始！</p>
-</div>
+<div id="message">矢印キーで移動・スペースキーで攻撃！スマホはボタン操作</div>
 
 <script>
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
-const W=800,H=700;
-const $=id=>document.getElementById(id);
+const W=800,H=600;
 
-let player={x:400,y:610,hp:100};
-let bullets=[],enemies=[],enemyBullets=[],particles=[];
-let stars=[];
-let score=0,stage=1,shield=100;
+let player,bullets,enemies,enemyBullets,stars;
+let score=0,stage=1,hp=3;
 let running=false,paused=false,gameOver=false;
-let frame=0,shotTimer=0,boss=null,bossHP=0;
-let keys={},touch={};
-
-for(let i=0;i<180;i++){
- stars.push({
-  x:Math.random()*W,
-  y:Math.random()*H,
-  speed:Math.random()*3+1,
-  size:Math.random()*2+1
- });
-}
-
-function message(t){$("message").textContent=t}
-
-function updateHUD(){
- $("score").textContent=score;
- $("hp").textContent=player.hp;
- $("stage").textContent=stage;
-}
-
-function explosion(x,y,color){
- for(let i=0;i<25;i++){
-  let a=Math.random()*Math.PI*2;
-  let s=Math.random()*5+1;
-  particles.push({
-   x,y,vx:Math.cos(a)*s,
-   vy:Math.sin(a)*s,life:30,color
-  });
- }
-}
+let boss=null,frame=0;
+let keys={};
 
 function reset(){
- player={x:400,y:610,hp:100};
- bullets=[];enemies=[];enemyBullets=[];particles=[];
- score=0;stage=1;shield=100;
- boss=null;bossHP=0;frame=0;
- shotTimer=0;gameOver=false;
- paused=false;running=true;
- message("MISSION START!");
- updateHUD();
+ player={x:400,y:520,w:38,h:42,speed:6,cool:0,inv:0};
+ bullets=[];enemies=[];enemyBullets=[];
+ stars=Array.from({length:100},()=>({
+  x:Math.random()*W,y:Math.random()*H,
+  speed:Math.random()*2+0.5,size:Math.random()*2+1
+ }));
+ score=0;stage=1;hp=3;frame=0;
+ boss=null;gameOver=false;paused=false;running=true;
+ updateInfo();
 }
 
-function enemySpawn(){
- enemies.push({
-  x:Math.random()*700+50,y:-30,
-  hp:Math.random()<.2?3:1,
-  speed:2+stage*.25,timer:100
- });
+function updateInfo(){
+ document.getElementById("score").textContent=score;
+ document.getElementById("hp").textContent=hp;
+ document.getElementById("stage").textContent=stage;
 }
 
-function bossSpawn(){
- boss={x:400,y:100,phase:0};
- bossHP=100+stage*30;
- message("⚠ BOSS APPROACH!");
-}
-
-function drawShip(x,y,color,enemy=false){
+function drawPlayer(){
  ctx.save();
- ctx.translate(x,y);
- ctx.fillStyle=color;
- ctx.shadowColor=color;
- ctx.shadowBlur=20;
+ ctx.translate(player.x,player.y);
+ ctx.shadowBlur=20;ctx.shadowColor="#00eaff";
+ ctx.fillStyle="#38dfff";
  ctx.beginPath();
- if(enemy){
-  ctx.moveTo(0,25);ctx.lineTo(30,-15);
-  ctx.lineTo(0,-8);ctx.lineTo(-30,-15);
- }else{
-  ctx.moveTo(0,-30);ctx.lineTo(25,25);
-  ctx.lineTo(0,12);ctx.lineTo(-25,25);
- }
+ ctx.moveTo(0,-25);ctx.lineTo(22,20);
+ ctx.lineTo(0,11);ctx.lineTo(-22,20);
  ctx.closePath();ctx.fill();
- ctx.fillStyle="white";
- ctx.fillRect(-5,-7,10,13);
+ ctx.fillStyle="#fff";
+ ctx.fillRect(-5,-4,10,15);
+ ctx.fillStyle="#ff9d31";
+ ctx.beginPath();ctx.moveTo(-7,18);ctx.lineTo(0,32+Math.random()*8);
+ ctx.lineTo(7,18);ctx.fill();
  ctx.restore();
 }
 
-function background(){
- let g=ctx.createLinearGradient(0,0,0,H);
- g.addColorStop(0,"#03091d");
- g.addColorStop(1,"#131b39");
- ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-
- stars.forEach(s=>{
+function drawStars(){
+ ctx.fillStyle="white";
+ for(let s of stars){
   s.y+=s.speed;
-  if(s.y>H)s.y=0;
-  ctx.fillStyle="rgba(170,220,255,.8)";
+  if(s.y>H){s.y=0;s.x=Math.random()*W}
+  ctx.globalAlpha=0.4+s.speed/4;
   ctx.fillRect(s.x,s.y,s.size,s.size);
+ }
+ ctx.globalAlpha=1;
+}
+
+function shoot(){
+ if(player.cool<=0){
+  bullets.push({x:player.x,y:player.y-25,speed:10});
+  player.cool=12;
+ }
+}
+
+function spawnEnemy(){
+ let strong=Math.random()<0.2;
+ enemies.push({
+  x:40+Math.random()*(W-80),y:-30,
+  w:strong?42:30,h:strong?38:28,
+  hp:strong?3:1,speed:stage*0.5+1.5,
+  shoot:Math.random()*100
  });
+}
+
+function drawEnemy(e){
+ ctx.save();ctx.translate(e.x,e.y);
+ ctx.shadowBlur=12;ctx.shadowColor="#ff315f";
+ ctx.fillStyle=e.hp>1?"#ff9d35":"#ed315e";
+ ctx.beginPath();
+ ctx.moveTo(0,22);ctx.lineTo(-e.w/2,-15);
+ ctx.lineTo(0,-7);ctx.lineTo(e.w/2,-15);
+ ctx.closePath();ctx.fill();
+ ctx.fillStyle="#fff";
+ ctx.fillRect(-4,-3,8,5);
+ ctx.restore();
+}
+
+function spawnBoss(){
+ boss={x:400,y:95,hp:30+stage*10,max:30+stage*10,
+  dir:2,shoot:0};
+}
+
+function drawBoss(){
+ if(!boss)return;
+ ctx.save();
+ ctx.translate(boss.x,boss.y);
+ ctx.shadowBlur=25;ctx.shadowColor="#ff1744";
+ ctx.fillStyle="#a30038";
+ ctx.beginPath();
+ ctx.moveTo(-75,-25);ctx.lineTo(-40,-50);
+ ctx.lineTo(40,-50);ctx.lineTo(75,-25);
+ ctx.lineTo(65,30);ctx.lineTo(0,50);
+ ctx.lineTo(-65,30);ctx.closePath();ctx.fill();
+ ctx.fillStyle="#ff436b";
+ ctx.fillRect(-40,-15,80,12);
+ ctx.fillStyle="white";
+ ctx.fillRect(-25,-12,12,6);ctx.fillRect(13,-12,12,6);
+ ctx.restore();
+ ctx.fillStyle="#333";ctx.fillRect(220,25,360,12);
+ ctx.fillStyle="#ff315f";ctx.fillRect(220,25,360*boss.hp/boss.max,12);
+ ctx.strokeStyle="white";ctx.strokeRect(220,25,360,12);
+}
+
+function hit(a,b){
+ return Math.abs(a.x-b.x)<(a.w+b.w)/2 &&
+        Math.abs(a.y-b.y)<(a.h+b.h)/2;
 }
 
 function update(){
  if(!running||paused||gameOver)return;
  frame++;
 
- if(keys.ArrowLeft||keys.a||touch.left)player.x-=6;
- if(keys.ArrowRight||keys.d||touch.right)player.x+=6;
+ if(keys.ArrowLeft||keys.a)player.x-=player.speed;
+ if(keys.ArrowRight||keys.d)player.x+=player.speed;
+ if(keys.ArrowUp||keys.w)player.y-=player.speed;
+ if(keys.ArrowDown||keys.s)player.y+=player.speed;
+ player.x=Math.max(25,Math.min(W-25,player.x));
+ player.y=Math.max(40,Math.min(H-30,player.y));
 
- player.x=Math.max(30,Math.min(W-30,player.x));
+ if(keys[" "]||keys.f)shoot();
+ if(player.cool>0)player.cool--;
+ if(player.inv>0)player.inv--;
 
- if(keys[" "]||touch.fire){
-  if(shotTimer<=0){
-   bullets.push({x:player.x-12,y:player.y,v:12});
-   bullets.push({x:player.x+12,y:player.y,v:12});
-   shotTimer=9;
+ if(frame%Math.max(18,55-stage*3)===0&&!boss)spawnEnemy();
+
+ for(let b of bullets)b.y-=b.speed;
+ bullets=bullets.filter(b=>b.y>-20);
+
+ for(let e of enemies){
+  e.y+=e.speed;
+  e.shoot++;
+  if(e.shoot>100){
+   enemyBullets.push({x:e.x,y:e.y+15,speed:4+stage*.3});
+   e.shoot=0;
   }
+  if(e.y>H+30){e.remove=true}
  }
- if(shotTimer>0)shotTimer--;
+ enemies=enemies.filter(e=>!e.remove);
 
- if(keys.Shift||touch.shield){
-  if(shield>0)shield=Math.max(0,shield-.5);
- }else shield=Math.min(100,shield+.1);
+ for(let b of enemyBullets)b.y+=b.speed;
+ enemyBullets=enemyBullets.filter(b=>b.y<H+20);
 
- if(!boss&&frame%Math.max(25,80-stage*5)===0)
-  enemySpawn();
-
- if(!boss&&score>=stage*150)bossSpawn();
-
- bullets.forEach(b=>b.y-=b.v);
- bullets=bullets.filter(b=>b.y>0);
-
- enemies.forEach(e=>{
-  e.y+=e.speed;e.timer--;
-  if(e.timer<=0){
-   enemyBullets.push({x:e.x,y:e.y,v:5});
-   e.timer=130;
-  }
- });
-
- enemyBullets.forEach(b=>b.y+=b.v);
-
- for(let i=enemies.length-1;i>=0;i--){
-  let e=enemies[i];
-  if(Math.abs(e.x-player.x)<28&&Math.abs(e.y-player.y)<35){
-   explosion(e.x,e.y,"red");
-   enemies.splice(i,1);player.hp-=15;
-  }else if(e.y>H){
-   enemies.splice(i,1);player.hp-=5;
-  }
- }
-
- for(let i=enemyBullets.length-1;i>=0;i--){
-  let b=enemyBullets[i];
-  if(Math.abs(b.x-player.x)<25&&Math.abs(b.y-player.y)<30){
-   enemyBullets.splice(i,1);
-   if(shield>0)shield=Math.max(0,shield-15);
-   else player.hp-=10;
-  }else if(b.y>H)enemyBullets.splice(i,1);
- }
-
- for(let bi=bullets.length-1;bi>=0;bi--){
-  let b=bullets[bi],hit=false;
-
-  for(let i=enemies.length-1;i>=0;i--){
-   let e=enemies[i];
-   if(Math.abs(b.x-e.x)<30&&Math.abs(b.y-e.y)<25){
-    e.hp--;hit=true;
-    if(e.hp<=0){
-     explosion(e.x,e.y,"orange");
-     enemies.splice(i,1);score+=10;
-    }
+ for(let b of bullets){
+  for(let e of enemies){
+   if(!e.remove&&Math.abs(b.x-e.x)<25&&Math.abs(b.y-e.y)<25){
+    e.hp--;b.remove=true;
+    if(e.hp<=0){e.remove=true;score+=10;updateInfo()}
     break;
    }
   }
-
-  if(boss&&!hit&&Math.abs(b.x-boss.x)<130&&Math.abs(b.y-boss.y)<65){
-   bossHP--;hit=true;
-   if(bossHP<=0){
-    explosion(boss.x,boss.y,"orange");
-    boss=null;score+=250;stage++;
-    player.hp=Math.min(100,player.hp+20);
-    shield=100;enemies=[];enemyBullets=[];
-    message("BOSS DEFEATED!");
+  if(boss&&!b.remove&&Math.abs(b.x-boss.x)<75&&Math.abs(b.y-boss.y)<50){
+   boss.hp--;b.remove=true;
+   if(boss.hp<=0){
+    boss=null;score+=100;stage++;updateInfo();
    }
   }
-  if(hit)bullets.splice(bi,1);
  }
+ bullets=bullets.filter(b=>!b.remove);
 
- if(boss){
-  boss.phase+=.03;
-  boss.x=400+Math.sin(boss.phase)*220;
-  if(frame%35===0){
-   enemyBullets.push({x:boss.x,y:boss.y+50,v:6});
+ for(let e of enemies){
+  if(hit({x:player.x,y:player.y,w:player.w,h:player.h},e)){
+   e.remove=true;damage();
   }
  }
+ enemies=enemies.filter(e=>!e.remove);
 
- particles.forEach(p=>{
-  p.x+=p.vx;p.y+=p.vy;p.life--;
- });
- particles=particles.filter(p=>p.life>0);
-
- if(player.hp<=0){
-  player.hp=0;gameOver=true;
-  message("GAME OVER - SCORE: "+score);
+ for(let b of enemyBullets){
+  if(Math.abs(b.x-player.x)<18&&Math.abs(b.y-player.y)<22){
+   b.remove=true;damage();
+  }
  }
- updateHUD();
+ enemyBullets=enemyBullets.filter(b=>!b.remove);
+
+ if(boss){
+  boss.x+=boss.dir;
+  if(boss.x>700||boss.x<100)boss.dir*=-1;
+  boss.shoot++;
+  if(boss.shoot>40){
+   enemyBullets.push({x:boss.x-25,y:boss.y+25,speed:5});
+   enemyBullets.push({x:boss.x+25,y:boss.y+25,speed:5});
+   boss.shoot=0;
+  }
+ }else if(score>=stage*150){
+  spawnBoss();
+ }
+ updateInfo();
+}
+
+function damage(){
+ if(player.inv>0)return;
+ hp--;player.inv=80;updateInfo();
+ if(hp<=0){gameOver=true;running=false}
 }
 
 function draw(){
- background();
+ ctx.clearRect(0,0,W,H);
+ drawStars();
 
- bullets.forEach(b=>{
-  ctx.shadowBlur=15;ctx.shadowColor="#00ffff";
-  ctx.fillStyle="#aaffff";
-  ctx.fillRect(b.x-3,b.y-15,6,22);
+ if(running||paused||gameOver){
+  for(let b of bullets){
+   ctx.fillStyle="#8ffaff";ctx.shadowBlur=12;ctx.shadowColor="#00eaff";
+   ctx.fillRect(b.x-3,b.y-12,6,18);
+  }
   ctx.shadowBlur=0;
- });
 
- enemies.forEach(e=>{
-  drawShip(e.x,e.y,"#ff486c",true);
-  ctx.fillStyle="#222";
-  ctx.fillRect(e.x-20,e.y-30,40,5);
-  ctx.fillStyle="#ffca50";
-  ctx.fillRect(e.x-20,e.y-30,40*e.hp/3,5);
- });
-
- enemyBullets.forEach(b=>{
-  ctx.fillStyle="#ff5577";
-  ctx.beginPath();ctx.arc(b.x,b.y,6,0,Math.PI*2);ctx.fill();
- });
-
- if(boss){
-  drawShip(boss.x,boss.y,"#b82f74",true);
-  ctx.fillStyle="red";ctx.fillRect(200,20,400,12);
-  ctx.fillStyle="#55ff77";
-  ctx.fillRect(200,20,400*bossHP/(100+stage*30),12);
+  for(let e of enemies)drawEnemy(e);
+  for(let b of enemyBullets){
+   ctx.fillStyle="#ff426f";
+   ctx.beginPath();ctx.arc(b.x,b.y,6,0,Math.PI*2);ctx.fill();
+  }
+  drawBoss();
+  if(player.inv%10<5)drawPlayer();
  }
 
- particles.forEach(p=>{
-  ctx.globalAlpha=p.life/30;
-  ctx.fillStyle=p.color;
-  ctx.fillRect(p.x,p.y,5,5);
-  ctx.globalAlpha=1;
- });
-
- if(!gameOver)drawShip(player.x,player.y,"#36dfff");
-
- ctx.fillStyle="#2277bb";ctx.fillRect(20,20,140,9);
- ctx.fillStyle="#5affae";ctx.fillRect(20,20,140*player.hp/100,9);
- ctx.fillStyle="#2266cc";ctx.fillRect(20,38,140,9);
- ctx.fillStyle="#4beaff";ctx.fillRect(20,38,140*shield/100,9);
-
- if(paused||gameOver){
-  ctx.fillStyle="rgba(0,0,0,.7)";
-  ctx.fillRect(0,0,W,H);
-  ctx.textAlign="center";
-  ctx.fillStyle="white";ctx.font="bold 48px Arial";
-  ctx.fillText(gameOver?"GAME OVER":"PAUSED",400,330);
-  ctx.textAlign="left";
+ if(!running&&!paused){
+  overlay(gameOver?"GAME OVER":"GALAXY SHOOTER",
+   gameOver?"スコア："+score+"  /  STAGE："+stage:"STARTを押してゲーム開始");
  }
+ if(paused)overlay("PAUSED","PAUSEボタンで再開");
+}
+
+function overlay(title,sub){
+ ctx.fillStyle="rgba(0,0,15,.78)";
+ ctx.fillRect(0,0,W,H);
+ ctx.textAlign="center";
+ ctx.fillStyle="#55eaff";
+ ctx.font="bold 48px Arial";
+ ctx.fillText(title,W/2,260);
+ ctx.fillStyle="white";ctx.font="22px Arial";
+ ctx.fillText(sub,W/2,310);
 }
 
 function loop(){
- update();draw();
- requestAnimationFrame(loop);
+ update();draw();requestAnimationFrame(loop);
+}
+
+function start(){
+ reset();
 }
 
 document.addEventListener("keydown",e=>{
  keys[e.key]=true;
- if([" ","ArrowLeft","ArrowRight"].includes(e.key))e.preventDefault();
+ if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key))e.preventDefault();
+ if(e.key==="Enter"&&(!running||gameOver))start();
 });
 document.addEventListener("keyup",e=>keys[e.key]=false);
 
-function bind(id,key){
- let el=$(id);
- el.addEventListener("pointerdown",e=>{
-  e.preventDefault();touch[key]=true;
-  el.setPointerCapture(e.pointerId);
- });
- ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>
-  el.addEventListener(ev,()=>touch[key]=false)
- );
+function holdButton(id,key){
+ const el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>
+  el.addEventListener(ev,()=>keys[key]=false));
 }
+holdButton("left","ArrowLeft");
+holdButton("right","ArrowRight");
+holdButton("fire"," ");
 
-bind("left","left");
-bind("right","right");
-bind("fire","fire");
-bind("shield","shield");
-
-$("start").onclick=reset;
-
-$("pause").onclick=()=>{
- if(!running||gameOver)return;
+document.getElementById("pause").onclick=()=>{
+ if(!running&&!paused&&!gameOver){start();return}
  paused=!paused;
- message(paused?"PAUSED":"MISSION RESUMED");
+ if(paused)running=false;
+ else running=true;
 };
+document.getElementById("pause").textContent="START / PAUSE";
 
+reset();
+running=false;
 loop();
 </script>
 </body>
