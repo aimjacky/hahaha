@@ -1,5 +1,3 @@
-# hahaha
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
